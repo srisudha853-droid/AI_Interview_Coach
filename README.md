@@ -16,4 +16,4 @@ An AI-powered interview preparation application built with Python, Streamlit, an
 - Python
 - Streamlit
 - Pandas
-- Gemini AI
+- Groq AI
