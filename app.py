@@ -1,10 +1,17 @@
 import os
 import re
-import base64
 import streamlit as st
 import pandas as pd
 from groq import Groq
 from dotenv import load_dotenv
+
+from utils.ui import (
+    load_css, icon, page_header, section_heading,
+    question_card, render_feedback_text, history_row, info_card,
+)
+
+# ── Page config (must be the first Streamlit call) ─────────────────────────
+st.set_page_config(page_title="AI Interview Coach", page_icon="🎤", layout="wide")
 
 # ── Load API key ───────────────────────────────────────────────────────────
 load_dotenv()
@@ -16,40 +23,15 @@ if not GROQ_API_KEY:
 
 client = Groq(api_key=GROQ_API_KEY)
 
-# ── Load CSS ───────────────────────────────────────────────────────────────
-def load_css():
-    css_path = os.path.join(os.path.dirname(__file__), "style.css")
-    if os.path.exists(css_path):
-        with open(css_path) as f:
-            st.markdown(f"<style>{f.read()}</style>", unsafe_allow_html=True)
-
+# ── Design system (shared with the Resume Analyzer page) ───────────────────
 load_css()
 
-# ── Background image ───────────────────────────────────────────────────────
-def set_background(image_filename):
-    image_path = os.path.join(os.path.dirname(__file__), image_filename)
-    if not os.path.exists(image_path):
-        return
-    with open(image_path, "rb") as f:
-        encoded = base64.b64encode(f.read()).decode()
-    ext  = image_filename.split(".")[-1].lower()
-    mime = "image/jpeg" if ext in ("jpg", "jpeg") else f"image/{ext}"
-    st.markdown(
-        f"""<style>
-        .stApp {{
-            background-image: url("data:{mime};base64,{encoded}");
-            background-size: cover;
-            background-position: center;
-            background-attachment: fixed;
-        }}
-        </style>""",
-        unsafe_allow_html=True,
-    )
-
-set_background("background.jpg")
-
 # ── Page title ─────────────────────────────────────────────────────────────
-st.title("🎤 AI Interview Coach")
+page_header(
+    "AI Interview Coach",
+    "Practice smarter. Prepare better. Perform with confidence.",
+    "mic",
+)
 
 # ── Session state defaults ─────────────────────────────────────────────────
 defaults = {
@@ -82,11 +64,10 @@ if st.session_state.pending_next:
 
 # ── Helper: call Groq AI ───────────────────────────────────────────────────
 # This single function handles all AI calls.
-# model="llama3-70b-8192" is free, fast, and very capable.
+# model="openai/gpt-oss-120b" is used for AI responses.
 def call_ai(prompt: str) -> str:
     response = client.chat.completions.create(
-    
-model="llama-3.3-70b-versatile",
+        model="openai/gpt-oss-120b",
         messages=[{"role": "user", "content": prompt}],
         temperature=1.0,
     )
@@ -173,34 +154,44 @@ Respond in EXACTLY this format — do not change the structure:
 Use honest, constructive, beginner-friendly language.
 """.strip()
     return call_ai(prompt)
-# ── Inputs ─────────────────────────────────────────────────────────────────
-role = st.text_input(
-    "Enter Job Role",
-    placeholder="e.g. Data Analyst,Cloud Engineer ",
-    value=st.session_state.current_role,
-)
 
-experience = st.selectbox(
-    "Select Experience Level",
-    ["Fresher", "1-3 Years", "3-5 Years", "5+ Years"],
-    index=["Fresher", "1-3 Years", "3-5 Years", "5+ Years"].index(
-        st.session_state.current_experience
-    ),
-)
+# ── Interview configuration ────────────────────────────────────────────────
+with st.container(border=True):
+    section_heading("Interview Configuration", "sliders", small=True)
 
-question_type = st.selectbox(
-    "Select Question Type",
-    ["Technical", "Behavioral", "Situational"],
-)
+    col_a, col_b = st.columns(2)
+    with col_a:
+        role = st.text_input(
+            "Enter Job Role",
+            placeholder="e.g. Data Analyst,Cloud Engineer ",
+            value=st.session_state.current_role,
+        )
+    with col_b:
+        experience = st.selectbox(
+            "Select Experience Level",
+            ["Fresher", "1-3 Years", "3-5 Years", "5+ Years"],
+            index=["Fresher", "1-3 Years", "3-5 Years", "5+ Years"].index(
+                st.session_state.current_experience
+            ),
+        )
 
-industry = st.text_input(
-    "Enter Industry",
-    placeholder="e.g. Finance, Healthcare, IT",
-    value=st.session_state.current_industry,
-)
+    col_c, col_d = st.columns(2)
+    with col_c:
+        question_type = st.selectbox(
+            "Select Question Type",
+            ["Technical", "Behavioral", "Situational"],
+        )
+    with col_d:
+        industry = st.text_input(
+            "Enter Industry",
+            placeholder="e.g. Finance, Healthcare, IT",
+            value=st.session_state.current_industry,
+        )
+
+    generate_clicked = st.button("Generate Question")
 
 # ── Generate Question ──────────────────────────────────────────────────────
-if st.button("🚀 Generate Question"):
+if generate_clicked:
     if not role.strip() or not industry.strip():
         st.warning("Please enter both Job Role and Industry.")
     else:
@@ -222,8 +213,15 @@ if st.button("🚀 Generate Question"):
 # ── Question + Answer block ────────────────────────────────────────────────
 if st.session_state.question:
 
-    st.subheader("📝 Interview Question")
-    st.write(st.session_state.question)
+    section_heading("Interview Question", "message")
+
+    question_text = re.sub(r"^Question\s*\d+:\s*", "", st.session_state.question)
+    question_card(
+        f"Question {st.session_state.question_number}",
+        question_type,
+        None,
+        question_text,
+    )
 
     answer = st.text_area(
         "Your Answer",
@@ -232,7 +230,7 @@ if st.session_state.question:
         key=f"answer_{st.session_state.answer_key}",
     )
 
-    if st.button("✅ Submit Answer"):
+    if st.button("Submit Answer"):
         if not answer.strip():
             st.warning("Please enter an answer before submitting.")
         else:
@@ -263,21 +261,20 @@ if st.session_state.question:
     # ── Feedback ───────────────────────────────────────────────────────────
     if st.session_state.show_feedback and st.session_state.feedback:
 
-        st.subheader("📋 Feedback")
-        st.markdown(
-            f'<div class="feedback-box">{st.session_state.feedback}</div>',
-            unsafe_allow_html=True,
-        )
-        st.markdown("")
+        section_heading("AI Evaluation", "bar-chart")
+        render_feedback_text(st.session_state.feedback)
 
-        if st.button("➡️ Next Question"):
+        if st.button("Next Question"):
             st.session_state.saved_role   = st.session_state.current_role
             st.session_state.saved_qtype  = question_type
             st.session_state.pending_next = True
             st.rerun()
 
 # ── Sidebar dashboard ──────────────────────────────────────────────────────
-st.sidebar.title("📊 Dashboard")
+st.sidebar.markdown(
+    f'<div class="section-title sm">{icon("bar-chart", 22, "#00E5FF")}<span>Dashboard</span></div>',
+    unsafe_allow_html=True,
+)
 
 if os.path.exists("dashboard.jpg"):
     st.sidebar.image("dashboard.jpg", use_column_width=True)
@@ -293,23 +290,23 @@ else:
 
 # ── Interview history ──────────────────────────────────────────────────────
 st.divider()
-st.subheader("📜 Interview History")
+section_heading("Interview History", "history")
 
 if st.session_state.history:
     for i, item in enumerate(st.session_state.history, start=1):
-        st.write(f"**Q{i}:** {item['question']}  →  Score **{item['score']}/10**")
+        history_row(i, item["question"], item["score"])
 else:
-    st.write("No completed interviews yet. Answer your first question to get started!")
+    info_card("No completed interviews yet. Answer your first question to get started!", "history")
 
 # ── Score trend chart ──────────────────────────────────────────────────────
 if st.session_state.scores:
     st.divider()
-    st.subheader("📈 Score Trend")
+    section_heading("Score Trend", "trending-up")
     chart_data = pd.DataFrame({
         "Interview": range(1, len(st.session_state.scores) + 1),
         "Score":     st.session_state.scores,
     })
-    st.line_chart(chart_data.set_index("Interview"))
+    st.line_chart(chart_data.set_index("Interview"), color="#00E5FF")
 
 # ── Overall improvement ────────────────────────────────────────────────────
 if len(st.session_state.scores) > 1:

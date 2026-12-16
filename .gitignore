@@ -1,2 +1,7 @@
 .env
 __pycache__/
+*.py[cod]
+.venv/
+venv/
+sample_resume.pdf
+resume_interview_history.json
